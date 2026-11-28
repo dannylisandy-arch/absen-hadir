@@ -4433,7 +4433,7 @@ async function jalankanBackupManual(){
     const tb = ov.querySelector(".bk-tutup"); tb.hidden = false; tb.focus(); tb.onclick = () => ov.remove();
   };
   try{ const r = await bkAksi({ aksi: "buat" });
-    selesai(true, "Tersimpan di server: " + ringkasJml(r.jumlah) + "." + (isSuper() ? " Lihat di Pengaturan › 🕘 Histori BackUp." : "")); return r; }
+    selesai(true, "Tersimpan di server: " + ringkasJml(r.jumlah) + "." + (r.r2 === "ok" ? " Salinan kedua di Cloudflare R2 ✓." : r.r2 && r.r2 !== "tidak aktif" ? " ⚠ Salinan R2 " + r.r2 + "." : "") + (isSuper() ? " Lihat di Pengaturan › 🕘 Histori BackUp." : "")); return r; }
   catch(err){ selesai(false, errBk(err)); }
 }
 // tombol BackUp manual di menu samping (di bawah Mode kios)

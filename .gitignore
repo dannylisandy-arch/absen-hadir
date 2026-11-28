@@ -5,3 +5,4 @@ functions/functions.yaml
 .firebase/
 key.json
 *-key.json
+functions/.env

@@ -15,6 +15,9 @@ jobs:
         with: { node-version: 22 }
       - name: Kunci akses Firebase
         run: echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/sa.json"
+      - name: Alamat & kunci salinan backup R2 (functions/.env, tidak masuk repo)
+        run: |
+          printf 'R2_URL=https://absensi-backup.dannylisandy.workers.dev\nR2_KUNCI=%s\n' '${{ secrets.R2_KUNCI }}' > functions/.env
       - name: Pasang paket functions
         run: cd functions && npm install --no-audit --no-fund
       - name: Cek kode functions
@@ -30,4 +33,4 @@ jobs:
         run: npx --yes firebase-tools@14 functions:artifacts:setpolicy --location asia-southeast2 --days 1 --force --project absencsm --non-interactive
       - name: Hapus kunci
         if: always()
-        run: rm -f "$RUNNER_TEMP/sa.json"
+        run: rm -f "$RUNNER_TEMP/sa.json" functions/.env

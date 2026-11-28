@@ -663,6 +663,18 @@ const dariJson = v => {
 const capWaktu = () => { const d = new Date(Date.now() + 7 * 3600e3); const p = n => String(n).padStart(2, "0");
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}_${p(d.getUTCHours())}${p(d.getUTCMinutes())}`; };
 
+// Salinan kedua di luar Google: Cloudflare R2 (bucket absensi-backup, lewat Worker absensi-backup; disimpan 90 hari).
+// R2_URL & R2_KUNCI diisi otomatis saat deploy (GitHub Actions -> functions/.env). Gagal salin tidak menggagalkan backup utama.
+async function salinKeR2(nama, gz, jenis, oleh){
+  const url = process.env.R2_URL, kunci = process.env.R2_KUNCI;
+  if (!url || !kunci) return "tidak aktif";
+  try{
+    const r = await fetch(url + "/simpan?nama=" + encodeURIComponent(nama), { method: "POST", body: gz,
+      headers: { "X-Kunci": kunci, "Content-Type": "application/gzip", "X-Jenis": jenis, "X-Oleh": String(oleh || "Sistem").slice(0, 80) } });
+    if (!r.ok){ console.error("R2", r.status, await r.text()); return "gagal " + r.status; }
+    return "ok";
+  }catch(e){ console.error("R2", e.message); return "gagal"; }
+}
 async function buatBackupCid(cid, jenis, oleh){
   const coRef = db.collection("companies").doc(cid), co = await coRef.get(); if (!co.exists) return null;
   const isi = { app: "absensi-hadir", versi: 2, cid, dibuat: new Date().toISOString(), jenis, oleh: oleh || "Sistem",
@@ -682,11 +694,13 @@ async function buatBackupCid(cid, jenis, oleh){
   isi.usernames = un.docs.map(d => ({ id: d.id, data: keJson(d.data()) }));
   const jml = Object.fromEntries(Object.entries(isi.koleksi).map(([k, v]) => [k, v.length])); jml.users = isi.users.length;
   const nama = `backup/${cid}/${capWaktu()}_${jenis}.json.gz`, token = crypto.randomUUID();
-  await getStorage().bucket().file(nama).save(zlib.gzipSync(Buffer.from(JSON.stringify(isi))), {
+  const gz = zlib.gzipSync(Buffer.from(JSON.stringify(isi)));
+  await getStorage().bucket().file(nama).save(gz, {
     contentType: "application/gzip", resumable: false,
     metadata: { metadata: { firebaseStorageDownloadTokens: token, jenis, oleh: oleh || "Sistem", jumlah: JSON.stringify(jml) } } });
   await rapikanBackup(cid);
-  return { nama, jumlah: jml };
+  const r2 = await salinKeR2(nama, gz, jenis, oleh);
+  return { nama, jumlah: jml, r2 };
 }
 
 exports.backupHarian = onSchedule({ schedule: "every day 23:00", timeZone: "Asia/Jakarta", timeoutSeconds: 540, memory: "1GiB" }, async () => {
