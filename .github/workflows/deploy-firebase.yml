@@ -39,6 +39,13 @@ jobs:
         run: cd functions && npm install --no-audit --no-fund
       - name: Cek kode functions
         run: cd functions && node -e "require('./index.js'); console.log('KODE OK')"
+      - name: Bersihkan function lama yang gagal dibuat (aman diulang)
+        continue-on-error: true
+        run: |
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
+          for fn in pengingatGajian simpanPaket; do
+            gcloud functions delete "$fn" --region asia-southeast2 --project absencsm --quiet 2>/dev/null || true
+          done
       - name: Deploy aturan + functions
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
