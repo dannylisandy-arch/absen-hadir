@@ -3419,7 +3419,7 @@ async function paketGajian(tombol){
   tombol.disabled = true; toast("Menyimpan paket gajian ke server & Cloudflare R2…");
   try{
     const b64 = await new Promise((ok, gagal) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = gagal; fr.readAsDataURL(blob); });
-    const r = (await httpsCallable(fns, "simpanPaket", { timeout: 120000 })({ cid: CID, ym: curYM, file: b64 })).data;
+    const r = await bkAksi({ aksi: "paket", ym: curYM, file: b64 });
     toast("✓ Paket gajian " + periode + " tersimpan: komputer, server" + (r.r2 === "ok" ? ", Cloudflare R2" : " (⚠ R2 " + r.r2 + ")") + ".");
   }catch(e){ toast("⚠ File sudah diunduh, tapi gagal disimpan di server: " + (e.message || e.code)); }
   tombol.disabled = false;

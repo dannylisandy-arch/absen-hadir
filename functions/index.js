@@ -705,6 +705,17 @@ async function buatBackupCid(cid, jenis, oleh){
 
 exports.backupHarian = onSchedule({ schedule: "every day 23:00", timeZone: "Asia/Jakarta", timeoutSeconds: 540, memory: "1GiB" }, async () => {
   const cos = await db.collection("companies").get();
+  // Pengingat gajian (gajian tgl 5): tiap tanggal 2 malam -> notifikasi ke admin & superadmin untuk menyiapkan Paket gajian
+  if (new Date(Date.now() + 7 * 3600e3).getUTCDate() === 2){
+    for (const co of cos.docs){
+      if (co.data()?.demo || co.data()?.modeDemo) continue;
+      try{ const t = await db.collection("tokens").where("cid", "==", co.id).where("role", "in", ["admin", "superadmin"]).get();
+        await kirim(t, { notification: { title: "Gajian tanggal 5 — siapkan Paket gajian",
+          body: "Buka Gaji › Hitung, klik Hitung lalu 📦 Paket gajian. Excel rincian + rekening tersimpan di komputer, server, dan Cloudflare R2." },
+          webpush: { fcmOptions: { link: APP_URL + "/admin.html" } } });
+      }catch(e){ console.error("pengingat gajian", co.id, e.message); }
+    }
+  }
   for (const co of cos.docs){
     if (co.data()?.demo) continue;
     try{ await buatBackupCid(co.id, "otomatis", "Auto BackUp"); }catch(e){ console.error("backup", co.id, e.message); }
@@ -717,7 +728,25 @@ exports.backupAksi = onCall({ timeoutSeconds: 540, memory: "1GiB", enforceAppChe
   const { aksi, cid, file, bagian } = req.data || {};
   // BackUp manual (aksi "buat") boleh untuk admin & supervisor perusahaannya sendiri; aksi lain (daftar, unduh, restore, pulihkan) khusus superadmin
   const bolehBuat = aksi === "buat" && ["admin", "supervisor"].includes(me.role) && me.aktif !== false && me.cid === cid;
-  if (me.role !== "superadmin" && !bolehBuat) throw new HttpsError("permission-denied", "Backup & Restore khusus superadmin.");
+  const bolehPaket = aksi === "paket" && me.role === "admin" && me.aktif !== false && me.cid === cid
+    && (!Array.isArray(me.aksesGaji) || me.aksesGaji.includes("hitung"));
+  if (me.role !== "superadmin" && !bolehBuat && !bolehPaket) throw new HttpsError("permission-denied", "Backup & Restore khusus superadmin.");
+  // ===== Paket gajian: Excel rincian + rekening disimpan di Storage paket/{cid}/{ym}/ dan disalin ke Cloudflare R2 =====
+  if (aksi === "paket"){
+    const ym = String(req.data?.ym || "");
+    if (!/^[0-9]{4}-[0-9]{2}$/.test(ym)) throw new HttpsError("invalid-argument", "Periode tidak valid.");
+    const coP = await db.collection("companies").doc(String(cid)).get();
+    if (!coP.exists) throw new HttpsError("not-found", "Perusahaan tidak ditemukan.");
+    cekMasaAktif(coP.data(), me.role === "superadmin");
+    const buf = Buffer.from(String(req.data?.file || ""), "base64");
+    if (buf.length < 100 || buf.length > 10 * 1024 * 1024 || buf[0] !== 0x50 || buf[1] !== 0x4b) throw new HttpsError("invalid-argument", "File Excel tidak valid.");
+    const namaP = `paket/${cid}/${ym}/${capWaktu()}_paket-gajian.xlsx`;
+    await getStorage().bucket().file(namaP).save(buf, { contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", resumable: false,
+      metadata: { metadata: { oleh: me.nama || "", periode: ym } } });
+    const r2 = await salinKeR2(namaP, buf, "paket", me.nama);
+    await catatLog(cid, { uid: req.auth.uid, nama: me.nama || "", role: me.role || "" }, "gaji", "Paket gajian " + ym + " disimpan (server" + (r2 === "ok" ? " + Cloudflare R2" : "") + ")");
+    return { ok: true, nama: namaP, r2 };
+  }
   if (!cid || !(await db.collection("companies").doc(cid).get()).exists) throw new HttpsError("invalid-argument", "Perusahaan tidak ditemukan.");
   const bucket = getStorage().bucket(), p = { uid: req.auth.uid, nama: me.nama, role: me.role };
   const cekFile = () => { if (typeof file !== "string" || !file.startsWith(`backup/${cid}/`) || file.includes("..")) throw new HttpsError("invalid-argument", "File backup tidak valid."); };
@@ -862,43 +891,4 @@ exports.backupAksi = onCall({ timeoutSeconds: 540, memory: "1GiB", enforceAppChe
     return { ok: true, jumlah: jml, aman: aman.nama };
   }
   throw new HttpsError("invalid-argument", "Aksi tidak dikenal.");
-});
-
-
-// ===== Paket gajian (cadangan offline sebelum hari gajian) =====
-// Admin mengunggah Excel rincian gaji + daftar transfer dari Gaji › Hitung; disimpan di Firebase Storage paket/{cid}/{ym}/ dan disalin ke Cloudflare R2.
-exports.simpanPaket = onCall({ region: "asia-southeast2", memory: "512MiB", timeoutSeconds: 120 }, async (req) => {
-  if (!req.auth) throw new HttpsError("unauthenticated", "Belum login.");
-  const me = (await db.collection("users").doc(req.auth.uid).get()).data() || {};
-  const { cid, ym, file } = req.data || {};
-  if (!/^[0-9]{4}-[0-9]{2}$/.test(String(ym || ""))) throw new HttpsError("invalid-argument", "Periode tidak valid.");
-  if (!(me.role === "superadmin" || (me.role === "admin" && me.aktif !== false && me.cid === cid)))
-    throw new HttpsError("permission-denied", "Paket gajian hanya untuk admin / superadmin.");
-  if (me.role !== "superadmin" && Array.isArray(me.aksesGaji) && !me.aksesGaji.includes("hitung"))
-    throw new HttpsError("permission-denied", "Tidak punya akses Hitung gaji.");
-  const co = await db.collection("companies").doc(String(cid)).get();
-  if (!co.exists) throw new HttpsError("not-found", "Perusahaan tidak ditemukan.");
-  cekMasaAktif(co.data(), me.role === "superadmin");
-  const buf = Buffer.from(String(file || ""), "base64");
-  if (buf.length < 100 || buf.length > 10 * 1024 * 1024 || buf[0] !== 0x50 || buf[1] !== 0x4b) throw new HttpsError("invalid-argument", "File Excel tidak valid.");
-  const nama = `paket/${cid}/${ym}/${capWaktu()}_paket-gajian.xlsx`;
-  await getStorage().bucket().file(nama).save(buf, { contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", resumable: false,
-    metadata: { metadata: { oleh: me.nama || "", periode: ym } } });
-  const r2 = await salinKeR2(nama, buf, "paket", me.nama);
-  await catatLog(cid, { uid: req.auth.uid, nama: me.nama || "", role: me.role || "" }, "gaji", "Paket gajian " + ym + " disimpan (server" + (r2 === "ok" ? " + Cloudflare R2" : "") + ")");
-  return { ok: true, nama, r2 };
-});
-
-// Pengingat H-3 hari gajian (gajian tanggal 5 -> tanggal 2 jam 07:00 WIB): notifikasi ke admin & superadmin untuk mengunduh Paket gajian
-exports.pengingatGajian = onSchedule({ schedule: "0 7 2 * *", timeZone: "Asia/Jakarta", region: "asia-southeast2" }, async () => {
-  const cos = await db.collection("companies").get();
-  for (const co of cos.docs){
-    if (co.data()?.demo || co.data()?.modeDemo) continue;
-    try{
-      const t = await db.collection("tokens").where("cid", "==", co.id).where("role", "in", ["admin", "superadmin"]).get();
-      await kirim(t, { notification: { title: "Gajian tanggal 5 — siapkan Paket gajian",
-        body: "Buka Gaji › Hitung, klik Hitung lalu 📦 Paket gajian. File Excel rincian + daftar transfer tersimpan di komputer, server, dan Cloudflare R2." },
-        webpush: { fcmOptions: { link: APP_URL + "/admin.html" } } });
-    }catch(e){ console.error("pengingatGajian", co.id, e.message); }
-  }
 });
