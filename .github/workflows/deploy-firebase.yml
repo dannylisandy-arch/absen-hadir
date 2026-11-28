@@ -58,3 +58,32 @@ jobs:
       - name: Hapus kunci
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json" functions/.env
+  # Notif Telegram (bot @Pasirputih_backup_bot) setiap selesai deploy: berhasil / gagal.
+  # Secret: TG_TOKEN (token bot) dan TG_CHAT_ID (opsional; kosong = diambil dari pesan terakhir ke bot).
+  notif:
+    needs: [cek-freeze, deploy]
+    if: always() && needs.cek-freeze.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kirim notif Telegram
+        continue-on-error: true
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          HASIL: ${{ needs.deploy.result }}
+          MSG: ${{ github.event.head_commit.message }}
+          OLEH: ${{ github.actor }}
+          LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$TG_TOKEN" ]; then echo "::warning::Secret TG_TOKEN belum diisi, notif Telegram dilewati."; exit 0; fi
+          CHAT="$TG_CHAT_ID"
+          if [ -z "$CHAT" ]; then
+            CHAT=$(curl -s "https://api.telegram.org/bot$TG_TOKEN/getUpdates" | jq -r '[.result[] | (.message // .my_chat_member) | select(.chat.type=="private") | .chat.id] | last // empty')
+          fi
+          if [ -z "$CHAT" ]; then echo "::warning::Chat ID tidak ditemukan. Isi secret TG_CHAT_ID."; exit 0; fi
+          if [ "$HASIL" = "success" ]; then IKON="✅ BERHASIL"; else IKON="❌ GAGAL ($HASIL)"; fi
+          JUDUL=$(printf '%s' "${MSG:-Run manual}" | head -n1 | cut -c1-200)
+          WAKTU=$(TZ=Asia/Jakarta date '+%d-%m-%Y %H:%M WIB')
+          TEKS=$(printf 'Absen Hadir: Deploy Firebase (rules + functions absencsm)\n%s\n\nCommit: %s (%s)\nOleh: %s\nWaktu: %s\n%s' "$IKON" "$JUDUL" "${GITHUB_SHA::7}" "$OLEH" "$WAKTU" "$LINK")
+          curl -s -o /dev/null -w 'Telegram HTTP %{http_code}\n' "https://api.telegram.org/bot$TG_TOKEN/sendMessage" \
+            --data-urlencode "chat_id=$CHAT" --data-urlencode "text=$TEKS" -d disable_web_page_preview=true
