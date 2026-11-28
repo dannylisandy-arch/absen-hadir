@@ -6,7 +6,24 @@ on:
     paths: ["web/**", ".github/workflows/deploy-web.yml"]
   workflow_dispatch:
 jobs:
+  # Masa freeze gajian (gajian tgl 5): tgl 2–7 WIB perubahan TIDAK di-deploy otomatis,
+  # kecuali pesan commit berisi [darurat] atau dijalankan manual (Run workflow).
+  cek-freeze:
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.f.outputs.ok }}
+    steps:
+      - id: f
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          TGL=$(TZ=Asia/Jakarta date +%-d)
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$TGL" -ge 2 ] && [ "$TGL" -le 7 ] && ! printf '%s' "$MSG" | grep -q '\[darurat\]'; then
+            echo "ok=false" >> "$GITHUB_OUTPUT"; echo "::warning::Masa freeze gajian (tgl 2-7). Deploy ditunda; pakai [darurat] di pesan commit atau Run workflow manual."
+          else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
   deploy:
+    needs: cek-freeze
+    if: needs.cek-freeze.outputs.ok == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

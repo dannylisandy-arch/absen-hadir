@@ -3341,6 +3341,7 @@ function renderHasil(){
   $("#g-tabel-btn").textContent = "📊 " + (tabelRinciBuka ? "Sembunyikan" : "Tampilkan") + " tabel rincian";
   $("#g-tabel-btn").onclick = () => { tabelRinciBuka = !tabelRinciBuka; renderHasil(); };
   $("#g-xlsx-btn").onclick = eksporRinciXlsx;
+  $("#g-paket-btn").onclick = e => paketGajian(e.currentTarget);
   renderTabelRinci();
   $("#g-list").replaceChildren(...hasilT().map(({ u, r }) => {
     const c = document.createElement("div"); c.className = "card hg-kartu";
@@ -3405,7 +3406,26 @@ function renderTabelRinci(){
 }
 // Export ke Excel: semua gaji hasil hitung (sesuai filter) beserta rinciannya
 function eksporRinciXlsx(){
-  if (!hasilT().length){ toast("Belum ada hasil hitung. Klik Hitung dulu."); return; }
+  const blob = blobRinciXlsx(); if (!blob) return;
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "gaji-" + curYM + ".xlsx"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  catatLog(CID, me.uid, profile, "ekspor", "Export Excel gaji " + periode + " (" + hasilT().length + " karyawan)");
+}
+// 📦 Paket gajian: Excel rincian + rekening (daftar transfer) diunduh ke komputer DAN disimpan di server + Cloudflare R2
+async function paketGajian(tombol){
+  const blob = blobRinciXlsx(); if (!blob) return;
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "paket-gajian-" + curYM + ".xlsx"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  tombol.disabled = true; toast("Menyimpan paket gajian ke server & Cloudflare R2…");
+  try{
+    const b64 = await new Promise((ok, gagal) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = gagal; fr.readAsDataURL(blob); });
+    const r = (await httpsCallable(fns, "simpanPaket", { timeout: 120000 })({ cid: CID, ym: curYM, file: b64 })).data;
+    toast("✓ Paket gajian " + periode + " tersimpan: komputer, server" + (r.r2 === "ok" ? ", Cloudflare R2" : " (⚠ R2 " + r.r2 + ")") + ".");
+  }catch(e){ toast("⚠ File sudah diunduh, tapi gagal disimpan di server: " + (e.message || e.code)); }
+  tombol.disabled = false;
+}
+function blobRinciXlsx(){
+  if (!hasilT().length){ toast("Belum ada hasil hitung. Klik Hitung dulu."); return null; }
   const kol = dataTabelRinci(), tot = kol.map(([, f]) => hasilT().reduce((a, { r }) => a + (+f(r) || 0), 0));
   const namaCV = id => daftarCV.find(c => c.id === id)?.nama || "";
   const head = ["No", "Nama", "Jabatan", "Peran", "Group CV", "Cara hitung", ...kol.map(([n, , t]) => t === "pot" ? n + " (potong)" : n), "Bank", "No. rekening", "Atas nama"];
@@ -3413,10 +3433,7 @@ function eksporRinciXlsx(){
     return [i + 1, u.nama || "", u.jabatan || "", labelPeran(u) || "", namaCV(u.grupCV), r.gajiTetap ? "Gaji tetap penuh" : (MODE_NAMA[r.mode || g.modeGaji || MODE_BAWAAN()] || ""),
       ...kol.map(([, f]) => +f(r) || 0), g.bank || "", g.noRek ? String(g.noRek) : "", g.atasNama || (g.noRek ? u.nama : "")]; });
   rows.push(["", "TOTAL", "", "", "", "", ...kol.map(([, , t], i) => t === "hari" || t === "jam" ? "" : tot[i]), "", "", ""]);
-  const blob = buatXlsx([head, ...rows], "Gaji " + curYM, [5, 26, 16, 12, 22, 18, ...kol.map(() => 13), 10, 18, 22]);
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "gaji-" + curYM + ".xlsx"; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-  catatLog(CID, me.uid, profile, "ekspor", "Export Excel gaji " + periode + " (" + hasilT().length + " karyawan)");
+  return buatXlsx([head, ...rows], "Gaji " + curYM, [5, 26, 16, 12, 22, 18, ...kol.map(() => 13), 10, 18, 22]);
 }
 const slipDoc = (u, r) => ({ uid: u.uid, nama: u.nama, periode: curYM, label: periode, bersih: r.bersih,
   hasil: bersihkan(r), oleh: profile.nama, dibuat: serverTimestamp() });
