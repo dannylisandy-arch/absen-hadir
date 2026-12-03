@@ -2294,7 +2294,8 @@ function rincianAbsen({ u, a, r, k: kepU = {} }, tombolAsal){
       li.innerHTML = `<div><b>${HARI_PENDEK[d.getDay()]} ${tglMedium(d)} · ${jamTitik(d)}</b>
         <span class="tag ${x.type === "masuk" ? "in" : "out"}">${jenis(x.type)}</span> <span class="tag ${cls}">${esc(txt)}</span>
         ${x.diedit ? `<span class="tag wait" title="${esc("Diubah oleh " + (x.dieditOleh || "") + (x.alasanEdit ? ": " + x.alasanEdit : ""))}">Diubah</span>` : ""}
-        <small>${esc([x.lokasi && x.lokasi !== "manual" ? x.lokasi : "", x.manual ? "Manual" : x.kios ? "Kios" : ""].filter(Boolean).join(" · "))}</small></div>`;
+        <small>${esc([x.lokasi && x.lokasi !== "manual" ? x.lokasi : "", x.manual ? "Manual" : x.kios ? "Kios" : "",
+          x.manual && (x.by || x.decidedAt?.toDate) ? "diinput" + (x.by ? " oleh " + x.by : "") + (x.decidedAt?.toDate ? " pada " + tglJam(x.decidedAt.toDate()) : "") : ""].filter(Boolean).join(" · "))}</small></div>`;
       li.append(tombolUbahHapus(x._id, x, segar));
       ul.append(li);
     });
