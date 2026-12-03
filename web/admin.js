@@ -1793,6 +1793,8 @@ function kartuKaryawan(u){
       if (!jamValid(jam)){ toast("Isi jam format 24 jam, mis. 08:00."); return; }
       if (!alasan){ toast("Isi alasan absen manual."); return; }
       const [y, mo, d] = tgl.split("-").map(Number), [h, mi] = jam.split(":").map(Number), waktu = new Date(y, mo - 1, d, h, mi);
+      // cegah salah ketik tanggal (mis. 30/12 padahal 03/12 atau 30/11): absen tidak boleh di masa depan
+      if (waktu > new Date()){ f.querySelector(".mn-tgl").classList.add("salah"); toast("Waktu absen " + tglMedium(tgl) + " " + jam + " belum terjadi. Periksa tanggal & jam."); return; }
       e.target.disabled = true;
       try{
         const ref = doc(C("absensi")), lampiran = [];
@@ -2263,7 +2265,7 @@ function rincianAbsen({ u, a, r, k: kepU = {} }, tombolAsal){
     const kelas = x.alpha ? "alpha" : x.ket === "Tidak absen pulang" ? "kurang" : (x.ket && !x.masuk) ? "izin" : "";
     return `<tr class="${kelas}"><td><b>${HARI_PENDEK[t.getDay()]}</b> ${tglMedium(x.tanggal)}</td>
       <td>${x.masuk || "-"}${info(x.tanggal, "masuk", x.masuk)}</td><td>${x.pulang || "-"}${x.pulangTgl ? ` <span class="tgl-lain" title="Absen pulang tanggal ${esc(tglMedium(x.pulangTgl))} untuk absen masuk ${esc(tglMedium(x.tanggal))}">${esc(tglMedium(x.pulangTgl))}</span>` : ""}${info(x.tanggal, "pulang", x.pulang)}</td>
-      <td>${x.telat ? fmtNum(x.telat) + " mnt" : ""}</td><td>${selLembur(x)}</td><td>${selLHK(x)}</td><td>${esc(x.ket || "")}</td></tr>`;
+      <td>${x.telat ? fmtNum(x.telat) + " mnt" : ""}</td><td>${selLembur(x)}</td><td>${selLHK(x)}</td><td>${esc(x.ket || "")}${x.tanggal > dayKey(new Date()) ? ' <b style="color:var(--bad,#C2412D)" title="Tanggal ini belum terjadi: kemungkinan salah ketik tanggal saat absen manual. Ubah lewat tombol ✏️.">⚠ Tanggal belum terjadi, cek absen manual</b>' : ""}</td></tr>`;
   }).join("");
   const box = document.createElement("div"); box.className = "rincian-absen";
   const shiftTeks = r.shiftNama || `Jam kerja utama (${lapAturan.jamMasuk || "08:00"}–${lapAturan.jamPulang || "17:00"})`;
@@ -2292,7 +2294,8 @@ function rincianAbsen({ u, a, r, k: kepU = {} }, tombolAsal){
       li.innerHTML = `<div><b>${HARI_PENDEK[d.getDay()]} ${tglMedium(d)} · ${jamTitik(d)}</b>
         <span class="tag ${x.type === "masuk" ? "in" : "out"}">${jenis(x.type)}</span> <span class="tag ${cls}">${esc(txt)}</span>
         ${x.diedit ? `<span class="tag wait" title="${esc("Diubah oleh " + (x.dieditOleh || "") + (x.alasanEdit ? ": " + x.alasanEdit : ""))}">Diubah</span>` : ""}
-        <small>${esc([x.lokasi && x.lokasi !== "manual" ? x.lokasi : "", x.manual ? "Manual" : x.kios ? "Kios" : ""].filter(Boolean).join(" · "))}</small></div>`;
+        <small>${esc([x.lokasi && x.lokasi !== "manual" ? x.lokasi : "", x.manual ? "Manual" : x.kios ? "Kios" : "",
+          x.manual && (x.by || x.decidedAt?.toDate) ? "diinput" + (x.by ? " oleh " + x.by : "") + (x.decidedAt?.toDate ? " pada " + tglJam(x.decidedAt.toDate()) : "") : ""].filter(Boolean).join(" · "))}</small></div>`;
       li.append(tombolUbahHapus(x._id, x, segar));
       ul.append(li);
     });
