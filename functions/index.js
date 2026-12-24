@@ -577,6 +577,25 @@ async function otoSetujuMasuk(coRef, now){
     }catch(e){ console.warn("otoSetujuMasuk", coRef.id, x.id, e.message); }
   }
 }
+/* ABSEN MASUK di luar area / GPS lemah: aturan 2 jam yang sama. TIDAK otomatis (tetap diputuskan admin): absen pulang, absen kios,
+   dan absen yang dicurigai server (jarak tidak cocok dengan koordinat, perangkat tidak sesuai, tanpa koordinat GPS). */
+const bolehOtoAbsen = r => !!r && r.status === "menunggu" && r.type === "masuk" && !r.kios && !r.demo
+  && (r.curiga || []).every(c => /^(di luar area|GPS lemah)/.test(c));
+async function otoSetujuAbsen(coRef, now){
+  const q = await coRef.collection("absensi").where("status", "==", "menunggu")
+    .where("ts", "<=", Timestamp.fromMillis(now.getTime() - JAM_OTO_SETUJU * 3600e3))
+    .where("ts", ">=", Timestamp.fromMillis(now.getTime() - HARI_OTO_MAKS * 24 * 3600e3)).orderBy("ts", "desc").get();
+  for (const x of q.docs){
+    if (!bolehOtoAbsen(x.data())) continue;
+    try{
+      await db.runTransaction(async tx => {
+        if (!bolehOtoAbsen((await tx.get(x.ref)).data())) return;   // baru saja diputuskan admin
+        tx.update(x.ref, { status: "terima", by: "sistem", byUid: "sistem", otoSetuju: true,
+          note: `Disetujui otomatis, ${JAM_OTO_SETUJU} jam belum diputuskan admin`, decidedAt: FieldValue.serverTimestamp() });
+      });
+    }catch(e){ console.warn("otoSetujuAbsen", coRef.id, x.id, e.message); }
+  }
+}
 exports.pengingatPulang = onSchedule({ schedule: "every 15 minutes", timeZone: "Asia/Jakarta" }, async () => {
   const now = new Date(), dari = Timestamp.fromDate(new Date(now.getTime() - 30 * 3600e3));
   const cos = await db.collection("companies").get();
@@ -584,6 +603,7 @@ exports.pengingatPulang = onSchedule({ schedule: "every 15 minutes", timeZone: "
     if (co.data().modeDemo) continue;
     const cid = co.id, cache = {};
     try{ await otoSetujuMasuk(co.ref, now); }catch(e){ console.error("otoSetujuMasuk", cid, e.message); }
+    try{ await otoSetujuAbsen(co.ref, now); }catch(e){ console.error("otoSetujuAbsen", cid, e.message); }
     const snap = await co.ref.collection("absensi").where("ts", ">=", dari).get();
     const per = {};
     snap.docs.forEach(d => { const x = d.data(); if (x.status === "tolak" || x.demo || !x.ts?.toMillis) return; (per[x.uid] ||= []).push({ id: d.id, ...x }); });

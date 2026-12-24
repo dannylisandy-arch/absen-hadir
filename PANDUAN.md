@@ -480,6 +480,7 @@ Di **Gaji > Pinjaman > Tambah pinjaman > Cara potong**:
 - Karyawan: **Ajukan izin / sakit / cuti / lupa absen** → Jenis **Lupa absen masuk** atau **Lupa absen pulang** → isi tanggal, jam (otomatis terisi jam kerja/shift, bisa diubah), keterangan → Kirim. Tanggal & jam tidak boleh di masa depan.
 - Admin/supervisor: muncul di **Persetujuan** dengan label 🕘 Lupa absen masuk / 🕔 Lupa absen pulang. **Setujui** = jam tersebut langsung tercatat sebagai absen (sah, ditandai manual) dan ikut dihitung di laporan & gaji. **Tolak** = tidak ada absen yang dicatat.
 - **Pengajuan absen masuk disetujui otomatis** kalau 2 jam sejak dikirim belum diputuskan admin/supervisor (diperiksa server tiap 15 menit). Tercatat "oleh sistem" di jam pengajuan dikirim. Pengajuan yang sudah lebih dari 3 hari tetap menunggu admin.
+- **Absen masuk di luar area / GPS lemah** juga disetujui otomatis setelah 2 jam dengan aturan yang sama. Absen pulang, absen kios, dan absen yang dicurigai server (jarak tidak cocok, perangkat tidak sesuai, tanpa koordinat GPS) tetap menunggu admin.
 - Pengajuan lupa absen tidak dihitung sebagai izin dan tidak mengurangi jatah cuti.
 - Perlu deploy aturan database (deploy-rules.bat) dan functions (untuk teks notifikasi & log).
 

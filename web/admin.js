@@ -349,6 +349,9 @@ function renderCard(x){
   };
   ok.onclick = () => decide("terima"); no.onclick = () => decide("tolak");
   btns.append(ok, no);
+  // sama dengan bolehOtoAbsen di functions/index.js
+  if (r.type === "masuk" && !r.kios && (r.curiga || []).every(c => /^(di luar area|GPS lemah)/.test(c)))
+    dl.insertAdjacentHTML("beforeend", '<dt>Catatan</dt><dd class="meta">Otomatis disetujui kalau 2 jam belum diputuskan</dd>');
   card.append(dl, lab, note, btns);
   return card;
 }

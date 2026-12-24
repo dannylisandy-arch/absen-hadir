@@ -1114,7 +1114,7 @@ async function absen(type){
       $("#izin-info").textContent = (dist > lok.rad
           ? "Kamu " + fmtNum(dist) + " m dari " + lok.nama + " (lokasi terdekat), batasnya " + fmtNum(lok.rad) + " m."
           : "Akurasi GPS ±" + fmtNum(rec.acc) + " m, batasnya ±" + fmtNum(batasAkurasi) + " m. Coba dekat jendela atau di luar ruangan, lalu absen ulang. Atau kirim ke admin untuk disetujui.") +
-        (rec.alamat ? " Lokasimu: " + rec.alamat + "." : "") + " Tulis alasan, lalu admin dan supervisor akan langsung dapat notifikasi.";
+        (rec.alamat ? " Lokasimu: " + rec.alamat + "." : "") + " Tulis alasan, lalu admin dan supervisor akan langsung dapat notifikasi." + (type === "masuk" ? " Kalau 2 jam belum diputuskan, otomatis disetujui." : "");
       $("#alasan").focus();
       return;
     }
