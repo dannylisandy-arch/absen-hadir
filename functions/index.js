@@ -437,7 +437,7 @@ exports.logIzin = onDocumentWrittenWithAuthContext("companies/{cid}/izin/{id}", 
   const p = await pelaku(ev), cid = ev.params.cid, rent = z => fmtTglLog(z.mulai) + (z.selesai !== z.mulai ? "–" + fmtTglLog(z.selesai) : "") + (z.jam ? " jam " + z.jam : ""), jn = j => jenisLabel(j).toLowerCase();
   if (!b && a) return catatLog(cid, p, "izin", `Mengajukan ${jn(a.jenis)} ${rent(a)}${a.lampiran?.length ? " · " + a.lampiran.length + " lampiran" : ""}`, { target: a.nama });
   if (b && a && b.status !== a.status)
-    return catatLog(cid, p, a.status === "terima" ? "setujui" : "tolak", `${a.status === "terima" ? "Menyetujui" : "Menolak"} ${jn(a.jenis)} ${a.nama} ${rent(a)}`, { target: a.nama });
+    return catatLog(cid, p, a.status === "terima" ? "setujui" : "tolak", `${a.status === "terima" ? "Menyetujui" : "Menolak"} ${jn(a.jenis)} ${a.nama} ${rent(a)}${a.otoSetuju ? " · otomatis, 2 jam belum diputuskan admin" : ""}`, { target: a.nama });
   if (b && !a) return catatLog(cid, p, "izin", `Membatalkan pengajuan ${jn(b.jenis)} ${rent(b)}`, { target: b.nama });
 });
 
@@ -552,12 +552,38 @@ async function jadwalPulang(cid, uid, tsMasuk, cache = {}){
   while (j <= tsMasuk) j = new Date(j.getTime() + 24 * 3600e3);
   return j;
 }
+/* PENGAJUAN ABSEN MASUK ("tidak bisa absen masuk"): 2 jam sejak dikirim belum diputuskan admin/supervisor -> disetujui otomatis.
+   Hasilnya sama dengan disetujui admin: absen masuk tercatat di jam pengajuan dikirim (jam server).
+   Pengajuan lebih dari 3 hari, atau yang tanggalnya beda dengan hari kirim, dibiarkan menunggu keputusan admin. */
+const JAM_OTO_SETUJU = 2, HARI_OTO_MAKS = 3;
+async function otoSetujuMasuk(coRef, now){
+  const q = await coRef.collection("izin").where("status", "==", "menunggu")
+    .where("ts", "<=", Timestamp.fromMillis(now.getTime() - JAM_OTO_SETUJU * 3600e3))
+    .where("ts", ">=", Timestamp.fromMillis(now.getTime() - HARI_OTO_MAKS * 24 * 3600e3)).orderBy("ts", "desc").get();
+  for (const x of q.docs){
+    if (x.data().jenis !== "lupaMasuk" || x.data().demo) continue;
+    try{
+      await db.runTransaction(async tx => {
+        const z = (await tx.get(x.ref)).data();
+        if (!z || z.status !== "menunggu") return;                 // baru saja diputuskan admin / dibatalkan karyawan
+        if (z.mulai !== new Date(z.ts.toMillis() + WIB).toISOString().slice(0, 10)) return;
+        tx.update(x.ref, { status: "terima", by: "sistem", byUid: "sistem", otoSetuju: true,
+          note: `Disetujui otomatis, ${JAM_OTO_SETUJU} jam belum diputuskan admin`, decidedAt: FieldValue.serverTimestamp() });
+        tx.set(coRef.collection("absensi").doc("izin_" + x.id), { uid: z.uid, nama: z.nama || "", type: "masuk", status: "terima", ts: z.ts,
+          manual: true, dariIzin: x.id, otoSetuju: true, by: "sistem", byUid: "sistem",
+          alasan: "Lupa absen masuk" + (z.alasan ? ": " + z.alasan : "") + " (disetujui otomatis)", decidedAt: FieldValue.serverTimestamp(),
+          dist: 0, rad: 0, acc: 0, lokasi: "manual", device: "manual", live: false, foto: null, face: null, finger: false });
+      });
+    }catch(e){ console.warn("otoSetujuMasuk", coRef.id, x.id, e.message); }
+  }
+}
 exports.pengingatPulang = onSchedule({ schedule: "every 15 minutes", timeZone: "Asia/Jakarta" }, async () => {
   const now = new Date(), dari = Timestamp.fromDate(new Date(now.getTime() - 30 * 3600e3));
   const cos = await db.collection("companies").get();
   for (const co of cos.docs){
     if (co.data().modeDemo) continue;
     const cid = co.id, cache = {};
+    try{ await otoSetujuMasuk(co.ref, now); }catch(e){ console.error("otoSetujuMasuk", cid, e.message); }
     const snap = await co.ref.collection("absensi").where("ts", ">=", dari).get();
     const per = {};
     snap.docs.forEach(d => { const x = d.data(); if (x.status === "tolak" || x.demo || !x.ts?.toMillis) return; (per[x.uid] ||= []).push({ id: d.id, ...x }); });

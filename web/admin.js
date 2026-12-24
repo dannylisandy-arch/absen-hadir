@@ -495,7 +495,7 @@ function renderCutiCard(x){
   const jamKirim = z.ts?.toDate ? fmtJam(z.ts.toDate()) : (z.jam || "-");
   if (lupa) jamKerjaKaryawan(z.uid).then(jk => {
     card.querySelector(".jam-lupa").textContent = lupa === "masuk" ? jamKirim : jk[lupa] + (lupa === "pulang" && jk.lintas ? " (keesokan harinya)" : "");
-    card.querySelector(".jam-lupa-ket").textContent = lupa === "masuk" ? "(jam saat pengajuan dikirim · disetujui = tercatat sebagai absen masuk)"
+    card.querySelector(".jam-lupa-ket").textContent = lupa === "masuk" ? "(jam saat pengajuan dikirim · disetujui = tercatat sebagai absen masuk · otomatis disetujui kalau 2 jam belum diputuskan)"
       : "(sesuai jam kerja" + (jk.shift ? " shift " + jk.shift : "") + " · disetujui = tercatat sebagai absen " + lupa + ")";
     // lupa masuk: tanggal = hari pengajuan. Lupa pulang: boleh tanggal absen masuk sebelumnya yang belum ditutup (tidak boleh sesudah hari pengajuan)
     if (z.ts?.toDate){ const t = z.ts.toDate(); if (lupa === "pulang" && jk.lintas) t.setDate(t.getDate() - 1);

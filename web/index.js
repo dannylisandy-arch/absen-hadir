@@ -1413,7 +1413,7 @@ function infoCuti(){
   const a = $("#c-mulai").value, b = $("#c-selesai").value;
   if (LUPA_ABSEN[$("#c-jenis").value]){
     $("#c-info").textContent = "Setelah disetujui admin/supervisor, jam ini otomatis tercatat sebagai absen " + LUPA_ABSEN[$("#c-jenis").value] + "." +
-      (LUPA_ABSEN[$("#c-jenis").value] === "masuk" ? " Lampiran foto wajib, dan harus menunjukkan tanggal dan jam saat pengajuan." : "");
+      (LUPA_ABSEN[$("#c-jenis").value] === "masuk" ? " Lampiran foto wajib, dan harus menunjukkan tanggal dan jam saat pengajuan. Kalau 2 jam belum diputuskan admin, otomatis disetujui." : "");
     $("#c-sisa").hidden = true; return;
   }
   if (a && b && b < a) $("#c-selesai").value = a;
@@ -1461,7 +1461,7 @@ $("#c-send").onclick = async () => {
     await setDoc(docRef, { uid: me.uid, nama: profile.nama, jenis: jenisZ, mulai, selesai: lupa ? mulai : selesai, alasan,
       ...(lupa ? { jam: jamZ } : {}), lampiran, status: "menunggu", ts: serverTimestamp() });
     $("#cuti").hidden = true; $("#cuti-open").hidden = false; resetFiles();
-    msg(m, "Pengajuan terkirim. Admin dan supervisor sudah mendapat notifikasi.", "ok");
+    msg(m, "Pengajuan terkirim. Admin dan supervisor sudah mendapat notifikasi." + (lupa === "masuk" ? " Kalau 2 jam belum diputuskan, otomatis disetujui." : ""), "ok");
   }catch(e){
     terunggah.forEach(pth => deleteObject(sRef(storage, pth)).catch(() => {}));   // bersihkan unggahan yang gagal dipakai
     msg(m, "Gagal mengirim: " + (e.code || e.message), "bad");

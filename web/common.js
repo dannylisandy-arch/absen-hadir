@@ -563,7 +563,7 @@ export function tanya(pesan, opsi = {}){
 }
 
 /* versi aplikasi: tampil di Pengaturan untuk memastikan HP memakai versi terbaru */
-export const VERSI_APP = "2026.12.03";
+export const VERSI_APP = "2026.12.24";
 document.querySelectorAll(".versi-app").forEach(async el => {
   const wv = /; wv\)/.test(navigator.userAgent);
   let jari = false;
